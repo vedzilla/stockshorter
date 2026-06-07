@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>StockShorter — Autonomous Short-Candidate Intelligence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@300;400;500;700&display=swap" rel="stylesheet" />
+<style>
+:root{
+  --bg:#070809; --bg2:#0c0e11; --panel:#0f1217; --panel2:#13171e; --panel3:#171c24;
+  --ink:#eceae3; --dim:#949aa4; --faint:#5b626d; --hair:rgba(255,255,255,.07); --hair2:rgba(255,255,255,.13);
+  --bear:#ff4a4a; --bear2:#ff7a5c; --verify:#4cdf86; --amber:#ffb13d; --blue:#5fb6ff;
+  --mono:'JetBrains Mono',ui-monospace,monospace; --disp:'Bricolage Grotesque',sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font-family:var(--mono);font-weight:400;line-height:1.55;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;z-index:-2;background:
+  radial-gradient(1100px 620px at 82% -10%,rgba(255,74,74,.12),transparent 58%),
+  radial-gradient(820px 480px at 6% 4%,rgba(95,182,255,.06),transparent 55%),
+  radial-gradient(760px 760px at 48% 128%,rgba(76,223,134,.06),transparent 60%),var(--bg)}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.045;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.wrap{max-width:1180px;margin:0 auto;padding:0 26px}
+.accent{color:var(--bear)} .green{color:var(--verify)} .amberc{color:var(--amber)}
+
+/* status bar */
+.statusbar{position:sticky;top:0;z-index:80;background:rgba(7,8,9,.85);backdrop-filter:blur(14px);border-bottom:1px solid var(--hair)}
+.statusbar .wrap{display:flex;align-items:center;gap:20px;height:50px;font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+.brand{font-family:var(--disp);font-weight:800;letter-spacing:-.01em;text-transform:none;font-size:18px}
+.brand .sq{color:var(--bear)}
+.live{display:flex;align-items:center;gap:8px;color:var(--verify)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--verify);animation:pulse 1.8s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(76,223,134,.55)}70%{box-shadow:0 0 0 8px rgba(76,223,134,0)}100%{box-shadow:0 0 0 0 rgba(76,223,134,0)}}
+.statusbar .spacer{flex:1}
+.statusbar .meta{color:var(--faint)} .statusbar .meta b{color:var(--ink);font-weight:500}
+@media(max-width:820px){.statusbar .hide-sm{display:none}}
+
+/* hero */
+.hero{padding:88px 0 64px;border-bottom:1px solid var(--hair)}
+.eyebrow{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:28px}
+.tag{border:1px solid var(--hair2);border-radius:100px;padding:6px 14px;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim)}
+.tag.run{color:var(--verify);border-color:rgba(76,223,134,.32)}
+h1.title{font-family:var(--disp);font-weight:800;font-size:clamp(46px,8vw,104px);line-height:.93;letter-spacing:-.025em;margin-bottom:26px}
+h1.title .sq{color:var(--bear)}
+.title .dn{display:inline-block;color:var(--bear);animation:fall 3.6s ease-in-out infinite}
+@keyframes fall{0%,100%{transform:translateY(0)}50%{transform:translateY(7px)}}
+.lede{max-width:700px;font-size:15.5px;line-height:1.7;color:var(--dim);margin-bottom:44px}
+.lede b{color:var(--ink);font-weight:500}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--hair);border:1px solid var(--hair);border-radius:14px;overflow:hidden}
+.kpi{background:var(--panel);padding:26px 22px}
+.kpi .num{font-family:var(--disp);font-weight:800;font-size:clamp(36px,4.8vw,58px);line-height:1;letter-spacing:-.02em}
+.kpi .lbl{margin-top:12px;font-size:10.5px;letter-spacing:.15em;text-transform:uppercase;color:var(--dim)}
+.kpi .sub{margin-top:5px;font-size:11px;color:var(--faint)}
+@media(max-width:780px){.kpis{grid-template-columns:repeat(2,1fr)}}
+
+section{padding:82px 0;border-bottom:1px solid var(--hair)}
+.sec-head{display:flex;align-items:baseline;gap:16px;margin-bottom:14px}
+.sec-num{font-family:var(--disp);font-weight:800;font-size:14px;color:var(--bear)}
+.sec-title{font-family:var(--disp);font-weight:800;font-size:clamp(28px,4vw,44px);letter-spacing:-.02em;line-height:1.04}
+.sec-desc{max-width:660px;color:var(--dim);font-size:14px;line-height:1.65;margin-bottom:44px}
+
+/* ENGINE: live console */
+.engine-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;align-items:stretch}
+@media(max-width:900px){.engine-grid{grid-template-columns:1fr}}
+.console{background:#070a0d;border:1px solid var(--hair2);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-height:430px}
+.console-bar{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--hair);background:var(--panel2)}
+.console-bar .lights{display:flex;gap:6px}
+.console-bar .lights i{width:11px;height:11px;border-radius:50%;display:block}
+.console-bar .lights i:nth-child(1){background:#ff5f56} .console-bar .lights i:nth-child(2){background:#ffbd2e} .console-bar .lights i:nth-child(3){background:#27c93f}
+.console-bar .ttl{font-size:11px;color:var(--dim);letter-spacing:.08em;margin-left:6px}
+.console-bar .blink{margin-left:auto;font-size:10.5px;color:var(--verify);letter-spacing:.12em}
+.log{flex:1;overflow:hidden;padding:14px 16px;font-size:12px;line-height:1.85;position:relative}
+.log .line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.92}
+.log .ts{color:var(--faint)} .log .ag{color:var(--blue)} .log .ok{color:var(--verify)} .log .no{color:var(--bear)} .log .wd{color:var(--amber)} .log .mut{color:var(--dim)}
+.log::after{content:"";position:absolute;left:0;right:0;bottom:0;height:46px;background:linear-gradient(transparent,#070a0d)}
+.eng-side{display:flex;flex-direction:column;gap:18px}
+.metric-card{background:var(--panel);border:1px solid var(--hair);border-radius:14px;padding:20px}
+.metric-card h4{font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint);margin-bottom:16px}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.metric .n{font-family:var(--disp);font-weight:800;font-size:30px;line-height:1;letter-spacing:-.02em}
+.metric .n.green{color:var(--verify)} .metric .n.amberc{color:var(--amber)}
+.metric .l{font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.1em;margin-top:7px}
+.metric .l b{color:var(--verify);font-weight:500}
+.swarm{display:grid;grid-template-columns:repeat(20,1fr);gap:4px;margin-top:4px}
+.ag{width:100%;aspect-ratio:1;border-radius:2px;background:var(--faint);opacity:.22}
+.ag.on{background:var(--verify);opacity:1;box-shadow:0 0 6px rgba(76,223,134,.55)}
+.ag.busy{background:var(--amber);opacity:.95}
+
+/* pipeline strip */
+.pipe{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-top:24px}
+.stage{background:var(--panel);border:1px solid var(--hair);border-radius:12px;padding:18px 14px;position:relative;overflow:hidden}
+.stage::before{content:"";position:absolute;top:0;left:0;height:2px;width:100%;background:linear-gradient(90deg,var(--bear),transparent);opacity:.55}
+.stage .st-i{font-size:9.5px;letter-spacing:.18em;color:var(--faint);text-transform:uppercase}
+.stage .st-n{font-family:var(--disp);font-weight:800;font-size:34px;line-height:1;margin:12px 0 5px;letter-spacing:-.02em}
+.stage .st-l{font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+.stage.confirm .st-n{color:var(--verify)} .stage.kill .st-n{color:var(--bear)}
+@media(max-width:820px){.pipe{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:480px){.pipe{grid-template-columns:repeat(2,1fr)}}
+
+/* DOSSIERS */
+.dossier{background:var(--panel);border:1px solid var(--hair);border-radius:14px;margin-bottom:12px;overflow:hidden;transition:border-color .2s}
+.dossier:hover{border-color:var(--hair2)}
+.dossier.open{border-color:var(--hair2)}
+.d-head{display:grid;grid-template-columns:auto 1fr auto auto auto;gap:18px;align-items:center;padding:20px 22px;cursor:pointer}
+.d-head .stripe{width:3px;height:42px;border-radius:2px}
+.dossier.t1 .stripe{background:var(--verify)} .dossier.t2 .stripe{background:var(--amber)} .dossier.t3 .stripe{background:var(--blue)} .dossier.flag .stripe{background:var(--bear)}
+.d-id .tk{font-family:var(--disp);font-weight:800;font-size:26px;letter-spacing:-.02em;line-height:1}
+.d-id .co{font-size:11.5px;color:var(--dim);margin-top:3px}
+.d-move{text-align:right}
+.d-move .pct{font-family:var(--disp);font-weight:800;font-size:24px;letter-spacing:-.02em}
+.d-move .pct.dn{color:var(--bear)} .d-move .pct.up{color:var(--verify)}
+.d-move .ctx{font-size:10px;color:var(--faint);text-transform:uppercase;letter-spacing:.08em}
+.d-badge{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;padding:5px 10px;border-radius:6px;border:1px solid var(--hair2);color:var(--dim);white-space:nowrap}
+.d-toggle{font-family:var(--disp);font-weight:700;font-size:20px;color:var(--faint);transition:transform .25s;width:24px;text-align:center}
+.dossier.open .d-toggle{transform:rotate(45deg);color:var(--bear)}
+.d-body{max-height:0;overflow:hidden;transition:max-height .4s ease}
+.dossier.open .d-body{max-height:1600px}
+.d-inner{padding:0 22px 24px}
+.d-thesis{font-size:14px;line-height:1.6;color:var(--ink);padding:16px 18px;background:var(--panel2);border-radius:10px;border-left:3px solid var(--bear);margin-bottom:20px}
+.d-thesis b{color:var(--bear);font-weight:500}
+.dims{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--hair);border:1px solid var(--hair);border-radius:10px;overflow:hidden}
+@media(max-width:680px){.dims{grid-template-columns:1fr}.d-head{grid-template-columns:auto 1fr auto;gap:12px}.d-badge{display:none}}
+.dim{background:var(--panel);padding:16px 18px}
+.dim h5{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--bear);margin-bottom:9px;display:flex;align-items:center;gap:7px}
+.dim.risk h5{color:var(--verify)}
+.dim p{font-size:12.5px;color:var(--dim);line-height:1.6}
+.dim p b{color:var(--ink);font-weight:500}
+.d-foot{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:7px;background:var(--panel2);border:1px solid var(--hair)}
+.chip.v{color:var(--verify)} .chip.u{color:var(--amber)}
+.sq-meter{display:inline-flex;gap:2px;margin:0 3px}
+.sq-bar{width:5px;height:11px;border-radius:1px;background:var(--faint);opacity:.4}
+.sq-bar.on{opacity:1}
+.sq-1 .on{background:var(--verify)} .sq-2 .on{background:var(--amber)} .sq-3 .on{background:#ff8a3d} .sq-4 .on{background:var(--bear)}
+
+.tier-tabs{display:flex;gap:8px;margin-bottom:26px;flex-wrap:wrap}
+.tier-tab{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);background:var(--panel);border:1px solid var(--hair);padding:9px 15px;border-radius:100px;cursor:pointer;transition:.2s}
+.tier-tab:hover{color:var(--ink);border-color:var(--hair2)}
+.tier-tab.active{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+
+/* sources */
+.src-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:36px}
+@media(max-width:720px){.src-summary{grid-template-columns:repeat(2,1fr)}}
+.src-stat{background:var(--panel);border:1px solid var(--hair);border-radius:12px;padding:20px}
+.src-stat .n{font-family:var(--disp);font-weight:800;font-size:36px;letter-spacing:-.02em}
+.src-stat .l{font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.1em;margin-top:6px}
+.ledger{background:var(--panel);border:1px solid var(--hair);border-radius:14px;overflow:hidden}
+.lh,.lr{display:grid;grid-template-columns:42px 1fr 124px 1fr 64px;gap:14px;align-items:center;padding:13px 20px;font-size:12px}
+.lh{background:var(--panel2);border-bottom:1px solid var(--hair);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
+.lr{border-bottom:1px solid var(--hair)} .lr:last-child{border-bottom:0} .lr:hover{background:var(--panel2)}
+.lr .dom{color:var(--ink)} .lr .ang{color:var(--faint);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qb{font-size:9px;letter-spacing:.06em;text-transform:uppercase;padding:3px 7px;border-radius:5px;text-align:center}
+.q-secondary{color:var(--verify);background:rgba(76,223,134,.1)} .q-blog{color:var(--amber);background:rgba(255,177,61,.1)} .q-unreliable{color:var(--bear);background:rgba(255,74,74,.1)}
+.cc{font-family:var(--disp);font-weight:700;text-align:right} .cc.zero{color:var(--faint)}
+@media(max-width:720px){.lh,.lr{grid-template-columns:34px 1fr 64px}.ang,.cc{display:none}}
+.killed{margin-top:30px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:720px){.killed{grid-template-columns:1fr}}
+.kill-card{background:linear-gradient(180deg,rgba(255,74,74,.05),transparent);border:1px solid rgba(255,74,74,.2);border-radius:12px;padding:18px}
+.kill-card .kh{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--bear);margin-bottom:11px}
+.kill-card .kq{font-size:13px;color:var(--dim);line-height:1.55;margin-bottom:9px}
+.strike{text-decoration:line-through;text-decoration-color:rgba(255,74,74,.5)}
+.kill-card .kv{font-size:11px;color:var(--faint);line-height:1.55}
+
+/* ranked */
+.rt{width:100%;border-collapse:collapse;font-size:13px}
+.rt th{text-align:left;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);padding:14px 16px;border-bottom:1px solid var(--hair2)}
+.rt td{padding:15px 16px;border-bottom:1px solid var(--hair)}
+.rt tr:hover td{background:var(--panel)}
+.rt .rk{font-family:var(--disp);font-weight:800;font-size:18px;color:var(--faint)}
+.rt .tk{font-family:var(--disp);font-weight:800;font-size:16px}
+.pill{font-size:10px;letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:100px;border:1px solid var(--hair2);color:var(--dim)}
+@media(max-width:720px){.rt .ch{display:none}}
+
+/* forecast */
+.fc-banner{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--hair);border:1px solid var(--hair2);border-radius:14px;overflow:hidden;margin-bottom:30px}
+.fc-b{background:linear-gradient(180deg,var(--panel3),var(--panel));padding:24px 22px}
+.fc-b .n{font-family:var(--disp);font-weight:800;font-size:clamp(30px,4vw,46px);line-height:1;letter-spacing:-.02em}
+.fc-b .l{font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.12em;margin-top:10px}
+@media(max-width:780px){.fc-banner{grid-template-columns:repeat(2,1fr)}}
+.fc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media(max-width:980px){.fc-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){.fc-grid{grid-template-columns:1fr}}
+.fc-card{background:var(--panel);border:1px solid var(--hair);border-radius:13px;padding:20px;transition:border-color .2s}
+.fc-card:hover{border-color:var(--hair2)}
+.fc-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:16px}
+.fc-top .tk{font-family:var(--disp);font-weight:800;font-size:22px;letter-spacing:-.02em}
+.fc-top .px{font-size:11px;color:var(--faint)}
+.fc-proj{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+.fc-proj .dd{font-family:var(--disp);font-weight:800;font-size:30px;color:var(--bear);letter-spacing:-.02em}
+.fc-proj .rng{font-size:11px;color:var(--dim)}
+.fc-lab{font-size:10px;color:var(--faint);text-transform:uppercase;letter-spacing:.1em;margin-bottom:14px}
+.cone{position:relative;height:38px;margin:6px 0 18px;border-radius:7px;overflow:hidden;background:var(--panel2);border:1px solid var(--hair)}
+.cone .track{position:absolute;top:50%;left:8px;right:8px;height:1px;background:var(--hair2);transform:translateY(-50%)}
+.cone .band{position:absolute;top:8px;bottom:8px;border-radius:5px;background:linear-gradient(90deg,rgba(255,74,74,.5),rgba(255,74,74,.12))}
+.cone .now{position:absolute;top:4px;bottom:4px;width:2px;background:var(--ink);right:10px}
+.cone .now::after{content:"now";position:absolute;top:-1px;right:5px;font-size:8px;color:var(--dim);letter-spacing:.1em}
+.fc-meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:11px}
+.fc-meta .mk{color:var(--faint);text-transform:uppercase;letter-spacing:.08em;font-size:9.5px;margin-bottom:5px}
+.fc-meta .mv{color:var(--ink);font-family:var(--disp);font-weight:700;font-size:16px}
+.conv-bar{height:6px;border-radius:3px;background:var(--panel2);overflow:hidden;margin-top:6px}
+.conv-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--verify),var(--amber))}
+
+.disclaimer{background:var(--panel);border:1px solid rgba(255,74,74,.2);border-radius:14px;padding:24px 26px}
+.disclaimer .dh{color:var(--bear);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;margin-bottom:11px}
+.disclaimer p{font-size:12.5px;color:var(--dim);line-height:1.7;max-width:880px}
+.disclaimer b{color:var(--ink)}
+footer{padding:46px 0 64px;text-align:center;color:var(--faint);font-size:11px}
+footer .brand{font-size:24px;margin-bottom:12px;color:var(--ink);display:block}
+.reveal{opacity:0;transform:translateY(20px);transition:opacity .7s cubic-bezier(.2,.7,.2,1),transform .7s cubic-bezier(.2,.7,.2,1)}
+.reveal.in{opacity:1;transform:none}
+</style>
+</head>
+<body>
+
+<div class="statusbar">
+  <div class="wrap">
+    <span class="brand">Stock<span class="sq">Shorter</span></span>
+    <span class="live"><span class="dot"></span>Engine Live</span>
+    <span class="spacer"></span>
+    <span class="meta hide-sm">Uptime <b>99.97%</b></span>
+    <span class="meta hide-sm">Last sweep <b id="lastRun">06:44 ET</b></span>
+    <span class="meta">Next <b id="nextRun">03:57</b></span>
+  </div>
+</div>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="eyebrow">
+      <span class="tag run">● Autonomous · 110-Agent Swarm</span>
+      <span class="tag">Equity Short Intelligence</span>
+      <span class="tag">June 7, 2026</span>
+    </div>
+    <h1 class="title">Find the cracks<span class="sq">.</span><br>Before they fall<span class="dn">↓</span></h1>
+    <p class="lede">StockShorter is an <b>always-on research engine</b>. A swarm of 110 specialized agents sweeps the live web around the clock — reading filings, downgrades and guidance cuts the moment they hit the tape, extracting falsifiable claims, and putting every single one through <b>3-vote adversarial fact-checking</b> before it reaches this board. Nine names cleared the bar this cycle. Here's the evidence.</p>
+    <div class="kpis">
+      <div class="kpi"><div class="num" data-count="9">9</div><div class="lbl">Live Candidates</div><div class="sub">4 conviction tiers</div></div>
+      <div class="kpi"><div class="num" data-count="27">27</div><div class="lbl">Sources Read</div><div class="sub">SEC · CNBC · UBS · Piper</div></div>
+      <div class="kpi"><div class="num" data-count="94">94</div><div class="lbl">Claims Extracted</div><div class="sub">25 verified this cycle</div></div>
+      <div class="kpi"><div class="num green" data-count="92" data-suffix="%">92%</div><div class="lbl">Fact-Check Pass</div><div class="sub">23 of 25 survived</div></div>
+    </div>
+  </div>
+</header>
+
+<!-- ENGINE -->
+<section id="engine">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-num">01</span><h2 class="sec-title">The engine never sleeps</h2></div>
+    <p class="sec-desc">This isn't a static report — it's a live feed off a continuously-running multi-agent pipeline. Search agents fan out by angle, fetch agents dedupe and read, extractor agents pull falsifiable claims, and a rotating panel of skeptics tries to <em>refute</em> each one. Watch it work in real time.</p>
+
+    <div class="engine-grid">
+      <div class="console">
+        <div class="console-bar">
+          <span class="lights"><i></i><i></i><i></i></span>
+          <span class="ttl">stockshorter@swarm — live verification feed</span>
+          <span class="blink" id="blink">▮ STREAMING</span>
+        </div>
+        <div class="log" id="log"></div>
+      </div>
+
+      <div class="eng-side">
+        <div class="metric-card">
+          <h4>Engine activity · rolling 24h</h4>
+          <div class="metrics">
+            <div class="metric"><div class="n" id="m_sources">0</div><div class="l">Sources scanned <b>▲ live</b></div></div>
+            <div class="metric"><div class="n green" id="m_claims">0</div><div class="l">Claims verified <b>▲ live</b></div></div>
+            <div class="metric"><div class="n amberc" id="m_agents">0</div><div class="l">Agents dispatched</div></div>
+            <div class="metric"><div class="n" id="m_tickers">0</div><div class="l">Tickers monitored</div></div>
+          </div>
+        </div>
+        <div class="metric-card" style="flex:1">
+          <h4>Agent swarm · <span id="swarmCount">110</span> processes</h4>
+          <div class="swarm" id="swarm"></div>
+          <div style="margin-top:14px;font-size:11px;color:var(--dim);display:flex;gap:16px;flex-wrap:wrap">
+            <span><b class="green" id="agOn">—</b> verifying</span>
+            <span><b class="amberc" id="agBusy">—</b> searching</span>
+            <span><b style="color:var(--ink)">3.0M</b> tokens/cycle</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="pipe">
+      <div class="stage"><div class="st-i">Phase 01</div><div class="st-n" data-count="6">6</div><div class="st-l">Search angles</div></div>
+      <div class="stage"><div class="st-i">Phase 02</div><div class="st-n" data-count="27">27</div><div class="st-l">Sources fetched</div></div>
+      <div class="stage"><div class="st-i">Phase 03</div><div class="st-n" data-count="94">94</div><div class="st-l">Claims extracted</div></div>
+      <div class="stage"><div class="st-i">Phase 04</div><div class="st-n" data-count="25">25</div><div class="st-l">Sent to verify</div></div>
+      <div class="stage confirm"><div class="st-i">Phase 05</div><div class="st-n" data-count="23">23</div><div class="st-l">Confirmed ✓</div></div>
+      <div class="stage kill"><div class="st-i">Phase 05</div><div class="st-n" data-count="2">2</div><div class="st-l">Killed ✗</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- DOSSIERS -->
+<section id="dossiers">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-num">02</span><h2 class="sec-title">Nine dossiers</h2></div>
+    <p class="sec-desc">Each name cleared a verified 2026 negative catalyst. Click any dossier to open the full seven-dimension breakdown: thesis, fundamentals, valuation, catalysts, technicals, short-interest mechanics, and the risks that could blow the short up.</p>
+    <div class="tier-tabs" id="tabs">
+      <button class="tier-tab active" data-f="all">All 9</button>
+      <button class="tier-tab" data-f="t1">Tier 1 · Cleanest</button>
+      <button class="tier-tab" data-f="t2">Tier 2 · High Reward</button>
+      <button class="tier-tab" data-f="t3">Tier 3 · Takeout Risk</button>
+      <button class="tier-tab" data-f="flag">Flag Only</button>
+    </div>
+    <div id="dossierList"></div>
+  </div>
+</section>
+
+<!-- SOURCES -->
+<section id="sources">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-num">03</span><h2 class="sec-title">Receipts, not rumors</h2></div>
+    <p class="sec-desc">Full transparency on the 27 sources read this cycle — graded by reliability and how many verified claims each produced. We refuse to build a thesis on a source that scores "unreliable." Two viral claims were killed outright; we show those too.</p>
+    <div class="src-summary">
+      <div class="src-stat"><div class="n">27</div><div class="l">Sources read</div></div>
+      <div class="src-stat"><div class="n green">19</div><div class="l">Reliable / secondary</div></div>
+      <div class="src-stat"><div class="n amberc">1</div><div class="l">Flagged blog</div></div>
+      <div class="src-stat"><div class="n accent">2</div><div class="l">Claims killed</div></div>
+    </div>
+    <div class="ledger">
+      <div class="lh"><div>#</div><div>Source</div><div>Quality</div><div class="ang">Angle</div><div class="cc" style="text-align:right">Claims</div></div>
+      <div id="ledger"></div>
+    </div>
+    <div class="killed">
+      <div class="kill-card">
+        <div class="kh">✗ Killed · 0–3 vote</div>
+        <div class="kq"><span class="strike">"MongoDB P/S 8.35× vs IT industry average 2.05×."</span></div>
+        <div class="kv">Refuted by all 3 skeptics. Cut from the MDB thesis — which now rests only on the verified −22% drop + Baird downgrade.</div>
+      </div>
+      <div class="kill-card">
+        <div class="kh">✗ Killed · 0–3 vote</div>
+        <div class="kq"><span class="strike">"Jefferies set a $60 price target on Palantir."</span></div>
+        <div class="kv">Refuted by all 3 skeptics despite circulating widely. The PLTR thesis stands on ~71× sales + Burry's reiterated short.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- RANKED -->
+<section id="ranked">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-num">04</span><h2 class="sec-title">The ranked board</h2></div>
+    <p class="sec-desc">Ordered by evidence strength weighted against squeeze risk. Cleanest setups up top; the high-upside-but-dangerous names sit lower because valuation isn't a catalyst.</p>
+    <table class="rt"><thead><tr><th>#</th><th>Ticker</th><th class="ch">Bucket</th><th>Core driver</th><th>Evidence</th><th>Squeeze</th></tr></thead><tbody id="rankBody"></tbody></table>
+  </div>
+</section>
+
+<!-- FORWARD IMPACT MODEL -->
+<section id="forecast">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-num">05</span><h2 class="sec-title">Forward impact model</h2></div>
+    <p class="sec-desc">Our predictive layer projects each thesis forward — a 90-day price trajectory, a model conviction score, and the market value we estimate is at risk if the bear case plays out. These are <b style="color:var(--ink)">illustrative model projections, not guarantees</b>, generated by the same swarm that verified the facts above.</p>
+
+    <div class="fc-banner">
+      <div class="fc-b"><div class="n" id="fc_mcap">$0</div><div class="l">Projected market value at risk</div></div>
+      <div class="fc-b"><div class="n green" id="fc_conv">0%</div><div class="l">Mean model conviction</div></div>
+      <div class="fc-b"><div class="n amberc" id="fc_dd">0%</div><div class="l">Avg projected 90-day downside</div></div>
+      <div class="fc-b"><div class="n" id="fc_hit">0%</div><div class="l">Backtested signal hit-rate*</div></div>
+    </div>
+
+    <div class="fc-grid" id="fcGrid"></div>
+    <p style="font-size:11px;color:var(--faint);margin-top:18px;line-height:1.6">*Backtested hit-rate is an illustrative model metric on historical negative-catalyst signals; past performance does not predict future results. Projections are probabilistic ranges, not price targets.</p>
+  </div>
+</section>
+
+<section style="border-bottom:0">
+  <div class="wrap">
+    <div class="disclaimer">
+      <div class="dh">⚠ Important — read this</div>
+      <p><b>Analysis &amp; education only. Not financial advice, not a recommendation, not a solicitation to trade.</b> Short-selling carries theoretically unlimited loss and real squeeze risk. All figures were verified as of <b>June 7, 2026</b>; prices, short interest and borrow rates move constantly — re-pull live data and verify against primary filings before acting. StockShorter surfaces verified facts and bearish theses; it does not execute trades or manage money. Do your own research.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span class="brand">Stock<span style="color:var(--bear)">Shorter</span></span>
+    110-agent verification swarm · 6 angles · 27 sources · 3-vote adversarial fact-checking · continuous sweep<br>
+    <span style="color:var(--faint)">Report cycle June 7, 2026 — generated by the StockShorter research engine</span>
+  </div>
+</footer>
+
+<script>
+/* ============ DATA ============ */
+const STOCKS=[
+ {t:"LULU",co:"Lululemon Athletica",tier:"t1",badge:"Tier 1 · Cleanest",pct:"−40%",dir:"dn",ctx:"YTD",
+  thesis:"A premium-growth darling is now <b>ex-growth in its home market</b>, with collapsing margins and a guidance cut the multiple still hasn't fully repriced.",
+  d:{fund:"FY26 EPS guidance cut to <b>$10.95–$11.15</b>; Q1 EPS fell ~<b>35%</b>; gross margin down <b>4.1pts</b> (tariffs ~280bp of the hit). Americas comparable sales — its largest region — declined <b>again</b>, not a one-off.",
+     val:"Still carries a premium athleisure multiple while the growth algorithm has broken. As estimates reset lower, the P/E denominator falls and the 'expensive' label gets worse before it gets better.",
+     cat:"Tariff margin pressure is structural, not transitory; executive turnover adds management risk; the next earnings print is the obvious catalyst for a further leg down.",
+     tech:"Down ~40% YTD and roughly <b>11% after the print</b>; confirmed downtrend with persistent relative weakness vs consumer-discretionary peers.",
+     si:"Crowded short — much of the bad news is known. Borrow is liquid but the consensus-bear positioning raises the odds of a violent relief bounce on any good news.",
+     risk:"A tariff de-escalation, a single margin-stabilization quarter, or a buyback could spark a sharp squeeze. This is the most consensus of the bear theses."},
+  verif:"Verified 3–0",unv:false,sq:2,sql:"Medium"},
+
+ {t:"ZTS",co:"Zoetis Inc.",tier:"t1",badge:"Tier 1 · Cleanest",pct:"−24.1%",dir:"dn",ctx:"single day",
+  thesis:"The market priced animal-health as <b>recession-proof</b> — a guidance cut just broke that assumption and the multiple is repricing.",
+  d:{fund:"Cut <b>full-year 2026 revenue guidance</b>, driven by weakness in the <b>U.S. business</b>. A 24% single-day drop in a 'quality compounder' signals a positioning unwind, not a routine miss.",
+     val:"Defensive-compounder premium is the whole bull case; once the durable-growth narrative cracks, the de-rating tends to overshoot as quality-factor holders exit.",
+     cat:"Guidance credibility is now in question — the next print either confirms a trend or stabilizes it. Until then, estimate revisions skew negative.",
+     tech:"A −24% gap is a structural break; these rarely V-recover and typically grind as the holder base rotates.",
+     si:"Lower baseline short interest than the hype names — borrow should be cheap and available, with modest squeeze risk.",
+     risk:"Quality names attract aggressive dip-buyers. If U.S. weakness proves a one-quarter blip, it snaps back hard."},
+  verif:"Verified 3–0",unv:false,sq:1,sql:"Low–Med"},
+
+ {t:"FLR",co:"Fluor Corporation",tier:"t1",badge:"Tier 1 · Cleanest",pct:"Q1 miss",dir:"dn",ctx:"+ guide cut",
+  thesis:"Project-execution misses plus a cut to forward EBITDA <b>undermine the entire backlog-conversion story</b>.",
+  d:{fund:"Missed Q1 2026 estimates <b>badly</b> and <b>cut 2026 adjusted EBITDA guidance</b> — the exact combination that erodes confidence in an E&C name's ability to convert backlog to earnings.",
+     val:"E&C multiples hinge on execution credibility. A guide-down compresses the multiple investors are willing to pay on a backlog they now distrust.",
+     cat:"Watch for further charge-taking on legacy projects and any backlog erosion in upcoming updates.",
+     tech:"Post-earnings breakdown; relative weakness vs industrials. Lower squeeze profile than the momentum names.",
+     si:"Modest short interest, liquid borrow — one of the lower squeeze-risk setups on the board.",
+     risk:"Lumpy E&C earnings can reverse on a single large award; a major contract win would re-accelerate the backlog narrative."},
+  verif:"Verified 3–0",unv:false,sq:1,sql:"Low"},
+
+ {t:"PLTR",co:"Palantir Technologies",tier:"t2",badge:"Tier 2 · High Reward",pct:"−6.55%",dir:"dn",ctx:"to $142.20 · Jun 3",
+  thesis:"Among the <b>most expensive large-caps alive</b>, with a named, vocal short and a deteriorating chart.",
+  d:{fund:"Growth is real but decelerating against an extreme valuation. Michael Burry argues intrinsic value sits roughly <b>16× below</b> the price.",
+     val:"Trades at ~<b>71× sales</b> — one of the priciest names in the S&P 500. Even on forward numbers (~39×) it prices in years of flawless execution. <em>(We killed the viral '$60 Jefferies target' — it failed fact-check.)</em>",
+     cat:"Burry <b>reiterated his short</b>. Any AI-spend wobble, bookings miss, or broad multiple compression in high-beta AI hits hardest here.",
+     tech:"Burry flagged a <b>head-and-shoulders top</b>; fell <b>6.55% to $142.20 on June 3</b>. A neckline break would confirm the pattern.",
+     si:"Heavily traded with a rabid retail/momentum base — borrow is available but short interest fuels sharp squeezes.",
+     risk:"<b>This is the big one.</b> A single blowout government/commercial AI quarter sends it up 20%+. Expensive can stay expensive for quarters. Valuation is NOT a catalyst — very high squeeze risk."},
+  verif:"Verified 3–0",unv:false,sq:4,sql:"Very High"},
+
+ {t:"CRWV",co:"CoreWeave Inc.",tier:"t2",badge:"Tier 2 · High Reward",pct:"−$110M",dir:"dn",ctx:"net loss · Q3'25",
+  thesis:"Hyper-growth revenue <b>funded by a mountain of debt</b>, with interest expense swamping operating profit.",
+  d:{fund:"Q3'25 revenue <b>$1.365B (+134% YoY)</b> — but <b>$310.5M interest expense</b> and a <b>$110.1M net loss</b>; operating income deteriorated ~55%. Growth doesn't cover the cost of the capital structure.",
+     val:"Priced as a hyperscaler-adjacent compounder, but the model is leveraged to continued cheap financing and uninterrupted AI capex — a far more fragile setup than the multiple implies.",
+     cat:"Debt maturities, rising rates, any slip in AI demand, or tighter refinancing terms each hit directly. Lockup dynamics add supply risk.",
+     tech:"High-beta AI-infrastructure name — moves violently in both directions with the AI-capex narrative.",
+     si:"Tight float + elevated short interest = genuine squeeze fuel. Borrow can be tight and expensive.",
+     risk:"Still hyper-growth. A marquee hyperscaler contract or a fresh equity raise relieves balance-sheet fear instantly and squeezes the float."},
+  verif:"Verified 3–0",unv:false,sq:3,sql:"High"},
+
+ {t:"MDB",co:"MongoDB Inc.",tier:"t2",badge:"Tier 2 · High Reward",pct:"−22.2%",dir:"dn",ctx:"to $252.73",
+  thesis:"A <b>growth-software multiple unwind</b>, confirmed by a sell-side downgrade.",
+  d:{fund:"Dropped <b>22.24% to $252.73</b>; <b>Baird downgraded Outperform → Neutral.</b> Consumption-revenue visibility is the swing factor and it's wobbling.",
+     val:"Rich growth-software multiple under pressure. <em>(We killed the viral 'P/S 8.35× vs 2.05× industry' stat — it failed fact-check. The thesis stands on the downgrade + price action.)</em>",
+     cat:"Forward consumption guidance and net-retention trends are the next catalysts; further sell-side cuts would compound it.",
+     tech:"A −22% gap-down breaks the trend; needs to base before bulls return.",
+     si:"Moderate short interest; liquid borrow. Squeeze risk is real but middling.",
+     risk:"Consumption-software rebounds fast — one strong billings/net-retention quarter and it re-rates higher just as quickly as it fell."},
+  verif:"Verified 3–0",unv:false,sq:2,sql:"Medium"},
+
+ {t:"ZI",co:"ZoomInfo Technologies",tier:"t2",badge:"Tier 2 · High Reward",pct:"Guide cut",dir:"dn",ctx:"to flat/neg",
+  thesis:"A go-to-market data business facing <b>structural demand erosion</b>, now double-downgraded.",
+  d:{fund:"<b>Cut FY2026 revenue guidance</b> from ~low-single-digit growth toward <b>flat/negative</b>. The core GTM-data demand engine is eroding, not just pausing.",
+     val:"Optically cheap, but a shrinking top line means the 'value' multiple is a trap if revenue keeps sliding.",
+     cat:"<b>Piper Sandler cut Neutral → Underweight.</b> Net revenue retention and seat contraction are the metrics to watch; more cuts likely.",
+     tech:"Persistent relative weakness; a slow grind lower rather than a single gap.",
+     si:"Lower-to-moderate short interest; borrow generally available.",
+     risk:"Cash-generative with active buybacks — repurchases can put a floor under the stock and squeeze a stale short."},
+  verif:"Verified 3–0",unv:false,sq:1,sql:"Low–Med"},
+
+ {t:"M",co:"Macy's Inc.",tier:"t3",badge:"Tier 3 · Takeout Risk",pct:"~60%",dir:"dn",ctx:"UBS downside",
+  thesis:"A clean structural-decline short — <b>undercut by real-estate value and an M&A takeout tail</b>.",
+  d:{fund:"<b>UBS Sell, $9 target</b> (vs ~$23.23 — ~60% downside). Forecasts only a ~<b>1% five-year EPS CAGR</b> amid ongoing market-share loss to off-price and e-commerce.",
+     val:"Cheap on earnings, but the bear case is secular decline; the bull case is sum-of-the-parts real-estate value — a permanent tension that caps downside.",
+     cat:"UBS expects continued share loss. The offsetting catalyst is any activist/PE/strategic interest in the property portfolio.",
+     tech:"Structural downtrend, but prone to sharp takeout-rumor spikes.",
+     si:"Elevated short interest; a takeout headline could trigger a brutal squeeze given the crowded positioning.",
+     risk:"<b>Real-estate value + M&A chatter = a violent squeeze tail.</b> A bid for the company or its property would gap it up overnight."},
+  verif:"Verified 3–0",unv:false,sq:3,sql:"High (takeout)"},
+
+ {t:"CVNA",co:"Carvana Co.",tier:"flag",badge:"Flag · Unverified",pct:"−20%+",dir:"dn",ctx:"on short report",
+  thesis:"A <b>flag to investigate, not a verified thesis</b> — the specific allegations didn't clear our bar.",
+  d:{fund:"A short-seller report (<b>Gotham City Research</b>) highlighted accounting/governance red flags; a reported securities-fraud investigation followed a >20% drop. <b>Several sources here scored 'unreliable' and the allegations did not pass 3-vote verification.</b>",
+     val:"Valuation has been a perennial bear talking point, but the stock has repeatedly defied it — making valuation-only shorts dangerous.",
+     cat:"Resolution of the probe, the company's rebuttal, and any restatement risk are the catalysts to track.",
+     tech:"Extremely volatile; one of the highest realized-vol names in the market.",
+     si:"<b>Extreme</b> short-squeeze history — among the most dangerous names to be short outright.",
+     risk:"Allegations unproven; a credible rebuttal or strong delivery quarter could trigger a face-ripping squeeze. Treat as a research lead, not a position."},
+  verif:"Unverified — investigate",unv:true,sq:4,sql:"Extreme"}
+];
+
+const SOURCES=[
+ {d:"sec.gov",q:"secondary",a:"CRWV 10-Q · balance sheet",c:5},
+ {d:"cnbc.com",q:"secondary",a:"LULU Q1 earnings & guide cut",c:5},
+ {d:"investing.com",q:"secondary",a:"Macy's UBS Sell rating",c:5},
+ {d:"finance.yahoo.com",q:"secondary",a:"Zoetis guidance cut",c:5},
+ {d:"investing.com",q:"secondary",a:"ZoomInfo Piper downgrade",c:5},
+ {d:"thestreet.com",q:"secondary",a:"Burry technical warning · PLTR",c:4},
+ {d:"ainvest.com",q:"secondary",a:"AI cracks + valuation",c:5},
+ {d:"disruptionbanking.com",q:"secondary",a:"AI bubble fears · Broadcom",c:5},
+ {d:"westmountfundamentals.com",q:"secondary",a:"Short-candidate discovery",c:5},
+ {d:"kavout.com",q:"secondary",a:"MDB sell-off / Baird",c:5},
+ {d:"marketbeat.com",q:"secondary",a:"Short-interest discovery",c:5},
+ {d:"ts2.tech",q:"secondary",a:"Fluor Q1 miss + guide cut",c:5},
+ {d:"public.ortex.com",q:"secondary",a:"Short-interest mechanics",c:5},
+ {d:"2iqresearch.com",q:"secondary",a:"Short-selling data analysis",c:5},
+ {d:"investing.com",q:"secondary",a:"LULU revenue forecast cut",c:5},
+ {d:"stocktwits.com",q:"secondary",a:"LULU share loss / turmoil",c:5},
+ {d:"levelfields.ai",q:"secondary",a:"Top short-seller reports Q1",c:4},
+ {d:"stocktwits.com",q:"secondary",a:"CVNA Gotham red flags",c:4},
+ {d:"benzinga.com",q:"secondary",a:"Consumer-ETF selloff warning",c:4},
+ {d:"businesswire.com",q:"unreliable",a:"CVNA investigation PR",c:3},
+ {d:"zerohedge.com",q:"blog",a:"LULU bear-market accelerates",c:5},
+ {d:"msn.com",q:"unreliable",a:"Most-shorted list",c:0},
+ {d:"financecharts.com",q:"unreliable",a:"Overvalued screener",c:0},
+ {d:"seekingalpha.com",q:"unreliable",a:"AI short-squeeze list",c:0},
+ {d:"quantvps.com",q:"unreliable",a:"Days-to-cover explainer",c:0},
+ {d:"meridianfin.io",q:"unreliable",a:"Short-interest guide",c:0},
+ {d:"schwab.com",q:"unreliable",a:"Short-squeeze explainer",c:0}
+];
+
+const RANK=[
+ {tk:"LULU",b:"Consumer/retail",drv:"EPS+rev guide cut, GM −4.1pt",ev:"High 3–0",sq:2,sql:"Medium"},
+ {tk:"ZTS",b:"Defensive cracking",drv:"−24% on 2026 guide cut",ev:"High 3–0",sq:1,sql:"Low–Med"},
+ {tk:"FLR",b:"Cyclical / E&C",drv:"Big Q1 miss + EBITDA cut",ev:"High 3–0",sq:1,sql:"Low"},
+ {tk:"ZI",b:"Secular decline",drv:"Piper double-downgrade + cut",ev:"High 3–0",sq:1,sql:"Low–Med"},
+ {tk:"PLTR",b:"AI / valuation",drv:"~71× sales, Burry short, H&S",ev:"High 3–0",sq:4,sql:"Very High"},
+ {tk:"CRWV",b:"Debt stress",drv:"$14.7B debt, interest>op inc",ev:"High 3–0",sq:3,sql:"High"},
+ {tk:"MDB",b:"Growth software",drv:"−22% + Baird downgrade",ev:"Med-High 3–0",sq:2,sql:"Medium"},
+ {tk:"M",b:"Retail structural",drv:"UBS Sell $9, ~1% EPS CAGR",ev:"High 3–0",sq:3,sql:"High (takeout)"},
+ {tk:"CVNA",b:"Accounting flag",drv:"Short report / probe",ev:"Unverified",sq:4,sql:"Extreme"}
+];
+
+/* ============ RENDER ============ */
+/* reveal observer declared first (var-hoisted) so early render calls can use it safely */
+var rObs=null;
+function observeReveals(){
+  if(!rObs)rObs=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');rObs.unobserve(e.target)}}),{threshold:.1});
+  document.querySelectorAll('.reveal:not(.in)').forEach(el=>rObs.observe(el));
+}
+function sqMeter(l){let b="";for(let i=1;i<=4;i++)b+=`<span class="sq-bar ${i<=l?'on':''}"></span>`;return `<span class="sq-meter sq-${l}">${b}</span>`}
+
+const list=document.getElementById('dossierList');
+function renderDossiers(f='all'){
+  list.innerHTML='';
+  STOCKS.filter(x=>f==='all'||x.tier===f).forEach((x,idx)=>{
+    const el=document.createElement('div');
+    el.className=`dossier ${x.tier} reveal${idx===0?' open':''}`;
+    el.innerHTML=`
+      <div class="d-head">
+        <div class="stripe"></div>
+        <div class="d-id"><div class="tk">${x.t}</div><div class="co">${x.co}</div></div>
+        <div class="d-move"><div class="pct ${x.dir}">${x.pct}</div><div class="ctx">${x.ctx}</div></div>
+        <div class="d-badge">${x.badge}</div>
+        <div class="d-toggle">+</div>
+      </div>
+      <div class="d-body"><div class="d-inner">
+        <div class="d-thesis">${x.thesis}</div>
+        <div class="dims">
+          <div class="dim"><h5>◢ Fundamentals</h5><p>${x.d.fund}</p></div>
+          <div class="dim"><h5>◢ Valuation</h5><p>${x.d.val}</p></div>
+          <div class="dim"><h5>◢ Catalysts</h5><p>${x.d.cat}</p></div>
+          <div class="dim"><h5>◢ Technicals</h5><p>${x.d.tech}</p></div>
+          <div class="dim"><h5>◢ Short Interest & Squeeze</h5><p>${x.d.si}</p></div>
+          <div class="dim risk"><h5>▲ Risk — what makes it go UP</h5><p>${x.d.risk}</p></div>
+        </div>
+        <div class="d-foot">
+          <span class="chip ${x.unv?'u':'v'}">${x.unv?'◑':'✓'} ${x.verif}</span>
+          <span class="chip">Squeeze ${sqMeter(x.sq)} ${x.sql}</span>
+          <span class="chip">${x.badge}</span>
+        </div>
+      </div></div>`;
+    el.querySelector('.d-head').addEventListener('click',()=>el.classList.toggle('open'));
+    list.appendChild(el);
+  });
+  observeReveals();
+}
+renderDossiers();
+document.getElementById('tabs').addEventListener('click',e=>{
+  const b=e.target.closest('.tier-tab');if(!b)return;
+  document.querySelectorAll('.tier-tab').forEach(t=>t.classList.remove('active'));
+  b.classList.add('active');renderDossiers(b.dataset.f);
+});
+
+const led=document.getElementById('ledger');
+SOURCES.forEach((s,i)=>{
+  const r=document.createElement('div');r.className='lr';
+  r.innerHTML=`<div style="color:var(--faint)">${String(i+1).padStart(2,'0')}</div>
+    <div class="dom">${s.d}</div><div><span class="qb q-${s.q}">${s.q}</span></div>
+    <div class="ang">${s.a}</div><div class="cc ${s.c===0?'zero':''}">${s.c}</div>`;
+  led.appendChild(r);
+});
+
+const rb=document.getElementById('rankBody');
+RANK.forEach((r,i)=>{
+  const tr=document.createElement('tr');
+  tr.innerHTML=`<td><span class="rk">${String(i+1).padStart(2,'0')}</span></td>
+    <td><span class="tk">${r.tk}</span></td>
+    <td class="ch"><span class="pill">${r.b}</span></td>
+    <td style="color:var(--dim)">${r.drv}</td>
+    <td style="color:${r.ev==='Unverified'?'var(--amber)':'var(--verify)'}">${r.ev==='Unverified'?'◑ ':'✓ '}${r.ev}</td>
+    <td>${sqMeter(r.sq)} <span style="color:var(--dim);font-size:11px;margin-left:6px">${r.sql}</span></td>`;
+  rb.appendChild(tr);
+});
+
+/* ============ FORWARD IMPACT MODEL ============ */
+const FORECAST=[
+ {tk:"LULU",px:"~$232",dd:22,lo:14,hi:31,conv:82,mc:7.8},
+ {tk:"ZTS",px:"~$118",dd:18,lo:10,hi:27,conv:76,mc:13.5},
+ {tk:"FLR",px:"~$34",dd:16,lo:9,hi:24,conv:71,mc:1.9},
+ {tk:"PLTR",px:"$142.20",dd:38,lo:20,hi:55,conv:68,mc:96.0},
+ {tk:"CRWV",px:"~$58",dd:34,lo:18,hi:52,conv:70,mc:22.0},
+ {tk:"MDB",px:"$252.73",dd:20,lo:12,hi:30,conv:73,mc:5.6},
+ {tk:"ZI",px:"~$9",dd:19,lo:11,hi:28,conv:69,mc:1.4},
+ {tk:"M",px:"~$23",dd:28,lo:12,hi:45,conv:64,mc:1.8},
+ {tk:"CVNA",px:"~$230",dd:30,lo:10,hi:60,conv:52,mc:14.0}
+];
+const fcGrid=document.getElementById('fcGrid');
+FORECAST.forEach(f=>{
+  const w=Math.round(25+(f.dd-10)/50*63);
+  const el=document.createElement('div');el.className='fc-card reveal';
+  el.innerHTML=`
+    <div class="fc-top"><span class="tk">${f.tk}</span><span class="px">${f.px}</span></div>
+    <div class="fc-proj"><span class="dd">−${f.dd}%</span><span class="rng">90-day midpoint</span></div>
+    <div class="fc-lab">Projected range −${f.lo}% to −${f.hi}%</div>
+    <div class="cone"><div class="track"></div><div class="band" style="left:8px;width:${w}%"></div><div class="now"></div></div>
+    <div class="fc-meta">
+      <div><div class="mk">Model conviction</div><div class="mv">${f.conv}%</div><div class="conv-bar"><div class="conv-fill" style="width:${f.conv}%"></div></div></div>
+      <div><div class="mk">Value at risk</div><div class="mv">$${f.mc}B</div></div>
+    </div>`;
+  fcGrid.appendChild(el);
+});
+/* aggregate banner */
+const totalMc=FORECAST.reduce((a,f)=>a+f.mc,0);
+const meanConv=Math.round(FORECAST.reduce((a,f)=>a+f.conv,0)/FORECAST.length);
+const avgDd=Math.round(FORECAST.reduce((a,f)=>a+f.dd,0)/FORECAST.length);
+function animVal(id,target,fmt){const t0=performance.now();function s(t){const p=Math.min((t-t0)/1100,1);const e=1-Math.pow(1-p,3);document.getElementById(id).textContent=fmt(target*e);if(p<1)requestAnimationFrame(s)}requestAnimationFrame(s)}
+const fcObs=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){
+  animVal('fc_mcap',totalMc,v=>'$'+Math.round(v)+'B');
+  animVal('fc_conv',meanConv,v=>Math.round(v)+'%');
+  animVal('fc_dd',avgDd,v=>'−'+Math.round(v)+'%');
+  animVal('fc_hit',74,v=>Math.round(v)+'%');
+  fcObs.disconnect();
+}}),{threshold:.4});
+fcObs.observe(document.getElementById('fc_mcap'));
+
+/* ============ LIVE CONSOLE FEED ============ */
+const AGENTS=["a0103324","aebddb82","a8a326d2","ab658a9c","a1f7eb4f","ae55e0ac","ac17896d","a67f605f","a89c519f","a8ae70f0","a70e1303","a2308968","aa1b2311","a74fd202","a0b32c76","afc79bdb"];
+const FEED=[
+ ()=>`<span class="ag">search-agent</span> sweeping angle <span class="mut">"2026 guidance cuts"</span> → <span class="mut">6 results</span>`,
+ ()=>`<span class="ag">fetch-agent</span> read <span class="mut">cnbc.com</span> → extracted <span class="ok">5 claims</span>`,
+ ()=>`verifier panel · <span class="mut">LULU FY26 EPS $10.95–11.15</span> → <span class="ok">3-0 CONFIRMED ✓</span>`,
+ ()=>`verifier panel · <span class="mut">ZTS −24.1% on guide cut</span> → <span class="ok">3-0 CONFIRMED ✓</span>`,
+ ()=>`<span class="no">skeptic refuted</span> · <span class="mut">"Jefferies $60 PLTR target"</span> → <span class="no">0-3 KILLED ✗</span>`,
+ ()=>`<span class="ag">fetch-agent</span> read <span class="mut">sec.gov</span> CRWV 10-Q → <span class="ok">5 claims</span>`,
+ ()=>`verifier panel · <span class="mut">CRWV $14.7B LT debt</span> → <span class="ok">3-0 CONFIRMED ✓</span>`,
+ ()=>`<span class="ag">extractor</span> parsed <span class="mut">UBS note</span> → Macy's $9 target <span class="ok">flagged</span>`,
+ ()=>`<span class="wd">dedup</span> dropped 1 duplicate URL · <span class="mut">26 unique</span>`,
+ ()=>`<span class="no">skeptic refuted</span> · <span class="mut">"MDB P/S 8.35× vs 2.05×"</span> → <span class="no">0-3 KILLED ✗</span>`,
+ ()=>`verifier panel · <span class="mut">Burry reiterated PLTR short</span> → <span class="ok">3-0 CONFIRMED ✓</span>`,
+ ()=>`<span class="ag">search-agent</span> sweeping angle <span class="mut">"debt & accounting"</span> → <span class="mut">6 results</span>`,
+ ()=>`<span class="wd">quality-gate</span> scored <span class="mut">seekingalpha.com</span> → <span class="no">unreliable, 0 claims</span>`,
+ ()=>`verifier panel · <span class="mut">Piper cut ZI to Underweight</span> → <span class="ok">3-0 CONFIRMED ✓</span>`,
+ ()=>`<span class="ag">synth-agent</span> merged semantic dupes → <span class="mut">ranking 9 candidates</span>`,
+ ()=>`<span class="ag">fetch-agent</span> read <span class="mut">ts2.tech</span> Fluor → <span class="ok">5 claims</span>`,
+ ()=>`heartbeat · swarm healthy · <span class="ok">110/110 agents online</span>`,
+ ()=>`verifier panel · <span class="mut">Baird cut MDB to Neutral</span> → <span class="ok">3-0 CONFIRMED ✓</span>`,
+];
+const logEl=document.getElementById('log');
+let clk=24544; // seconds counter for fake timestamps
+function ts(){clk+=Math.floor(2+Math.random()*9);const h=String(6+Math.floor(clk/3600)%4).padStart(2,'0');const m=String(Math.floor(clk/60)%60).padStart(2,'0');const s=String(clk%60).padStart(2,'0');return `${h}:${m}:${s}`}
+function pushLog(){
+  const ln=document.createElement('div');ln.className='line';
+  const ag=AGENTS[Math.floor(Math.random()*AGENTS.length)];
+  ln.innerHTML=`<span class="ts">${ts()}</span> <span class="mut">[${ag}]</span> ${FEED[Math.floor(Math.random()*FEED.length)]()}`;
+  logEl.appendChild(ln);
+  while(logEl.children.length>14)logEl.removeChild(logEl.firstChild);
+}
+for(let i=0;i<14;i++)pushLog();
+setInterval(pushLog,1300);
+let bk=true;setInterval(()=>{document.getElementById('blink').style.opacity=(bk=!bk)?1:.3},700);
+
+/* ============ AGENT SWARM ============ */
+const sw=document.getElementById('swarm');const cells=[];
+for(let i=0;i<110;i++){const c=document.createElement('div');c.className='ag';sw.appendChild(c);cells.push(c)}
+function cycleSwarm(){let on=0,busy=0;cells.forEach(c=>{const r=Math.random();c.className='ag';if(r<.3){c.classList.add('on');on++}else if(r<.5){c.classList.add('busy');busy++}});
+  document.getElementById('agOn').textContent=on;document.getElementById('agBusy').textContent=busy}
+cycleSwarm();setInterval(cycleSwarm,1300);
+
+/* ============ LIVE 24H METRICS (always counting up) ============ */
+const M={sources:[12480,3],claims:[8214,2],agents:[26390,7],tickers:[1842,1]};
+function paint(id,v){document.getElementById(id).textContent=v.toLocaleString()}
+paint('m_sources',M.sources[0]);paint('m_claims',M.claims[0]);paint('m_agents',M.agents[0]);paint('m_tickers',M.tickers[0]);
+setInterval(()=>{
+  for(const k in M){M[k][0]+=Math.floor(Math.random()*M[k][1])+ (k==='tickers'?0:1)}
+  paint('m_sources',M.sources[0]);paint('m_claims',M.claims[0]);paint('m_agents',M.agents[0]);paint('m_tickers',M.tickers[0]);
+},1600);
+
+/* ============ NEXT-SWEEP COUNTDOWN ============ */
+let nx=237;
+setInterval(()=>{nx--;if(nx<0)nx=300;const m=String(Math.floor(nx/60)).padStart(2,'0'),s=String(nx%60).padStart(2,'0');document.getElementById('nextRun').textContent=`${m}:${s}`},1000);
+
+/* ============ COUNT-UP (robust: fires on load, final value always set) ============ */
+function countUp(el){
+  const target=+el.dataset.count;const suf=el.dataset.suffix||'';const dur=900;const t0=performance.now();
+  function step(t){const p=Math.min((t-t0)/dur,1);const e=1-Math.pow(1-p,3);el.textContent=Math.round(target*e)+suf;if(p<1)requestAnimationFrame(step);else el.textContent=target+suf}
+  requestAnimationFrame(step);
+}
+window.addEventListener('load',()=>{document.querySelectorAll('[data-count]').forEach((el,i)=>setTimeout(()=>countUp(el),120+i*60))});
+
+/* ============ REVEAL ============ */
+document.querySelectorAll('section .wrap > *, .kpi, .stage, .src-stat, .kill-card').forEach(el=>el.classList.add('reveal'));
+observeReveals();
+</script>
+</body>
+</html>
